@@ -1,0 +1,14 @@
+FrameLog
+Copyright 2026 A_Singleman
+
+This source distribution contains the FrameLog application, tests and examples.
+The A_Singleman name and logo identify the publisher. No trademark rights are granted.
+
+Runtime dependencies installed separately
+- PySide6 Essentials and Shiboken6 from The Qt Company (https://doc.qt.io/qtforpython-6/licenses.html)
+- NumPy (https://numpy.org/doc/stable/license.html)
+- Python (https://docs.python.org/3/license.html)
+
+Windows packaging uses PyInstaller (https://pyinstaller.org/en/stable/license.html).
+Android capture can use a separate installation of Android SDK Platform-Tools.
+Before distributing binaries, review the license terms and required notices for all bundled components.
