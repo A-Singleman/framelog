@@ -1,0 +1,22 @@
+{
+  "description": "Synthetic cart cases. Expected results are acceptance criteria. Do not give them to the decision code as inputs.",
+  "definitions": {
+    "quantity": "Pieces of the selected SKU, unless observed_metric specifies another unit.",
+    "requested": "Number of sale units selected by the user before one click.",
+    "pieces_per_unit": "Number of pieces added per sale unit under the applicable rule.",
+    "null": "Missing evidence. Never default an unknown business rule to one.",
+    "conclusion": "A comparison result. It must never by itself change the lifecycle or severity."
+  },
+  "cases": [
+    {"id":"C01","before":0,"after":3,"requested":1,"observed_metric":"sku_pieces","rule":null,"expected":{"conclusion":"needs_context","expected_after":null,"reason":"No applicable business rule."}},
+    {"id":"C02","before":0,"after":3,"requested":1,"observed_metric":"sku_pieces","rule":{"ref":"SPEC-A §2","pieces_per_unit":1,"applicable":true},"expected":{"conclusion":"rule_mismatch","expected_after":1,"reason":"Single sale unit adds one piece. Ask the tester to confirm the defect."}},
+    {"id":"C03","before":0,"after":3,"requested":1,"observed_metric":"sku_pieces","rule":{"ref":"PACK-3 label","pieces_per_unit":3,"applicable":true},"expected":{"conclusion":"matches","expected_after":3,"reason":"One pack contains three pieces."}},
+    {"id":"C04","before":2,"after":3,"requested":1,"observed_metric":"sku_pieces","rule":{"ref":"SPEC-A §2","pieces_per_unit":1,"applicable":true},"expected":{"conclusion":"matches","expected_after":3,"reason":"Change was one, not three."}},
+    {"id":"C05","before":0,"after":3,"requested":3,"observed_metric":"sku_pieces","rule":{"ref":"SPEC-A §2","pieces_per_unit":1,"applicable":true},"expected":{"conclusion":"matches","expected_after":3,"reason":"Three sale units were selected."}},
+    {"id":"C06","before":0,"after":3,"requested":1,"observed_metric":"cart_badge_unknown","rule":{"ref":"SPEC-A §2","pieces_per_unit":1,"applicable":true},"expected":{"conclusion":"needs_context","expected_after":null,"reason":"A cart-wide badge is not evidence of the quantity of this SKU."}},
+    {"id":"C07","before":null,"after":3,"requested":1,"observed_metric":"sku_pieces","rule":{"ref":"SPEC-A §2","pieces_per_unit":1,"applicable":true},"expected":{"conclusion":"needs_context","expected_after":null,"reason":"Missing starting quantity."}},
+    {"id":"C08","before":0,"after":3,"requested":1,"observed_metric":"sku_pieces","rule":{"ref":"SPEC-A §2 vs active promotion","pieces_per_unit":1,"applicable":false},"expected":{"conclusion":"needs_context","expected_after":null,"reason":"A promotion may override the standard rule."}},
+    {"id":"C09","before":2,"after":8,"requested":2,"observed_metric":"sku_pieces","rule":{"ref":"PACK-3 label","pieces_per_unit":3,"applicable":true},"expected":{"conclusion":"matches","expected_after":8,"reason":"Two packs add six pieces to the existing two."}},
+    {"id":"C10","before":2,"after":2,"requested":1,"observed_metric":"sku_pieces","rule":{"ref":"SPEC-A §2","pieces_per_unit":1,"applicable":true},"expected":{"conclusion":"rule_mismatch","expected_after":3,"reason":"No change after the completed operation."}}
+  ]
+}
