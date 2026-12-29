@@ -32,7 +32,7 @@ jobs:
         shell: cmd
         run: |
           python -m venv .framelog-env || exit /b 1
-          call Build.cmd dist\rc19
+          .framelog-env\Scripts\python.exe -m pip install --only-binary=:all: pypdfium2==4.30.0 && call Build.cmd dist\rc19
           exit /b %errorlevel%
       - name: Include attribution and verify extracted files
         shell: pwsh
