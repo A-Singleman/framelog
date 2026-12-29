@@ -1,0 +1,134 @@
+name: FrameLog RC19 Windows x64
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/release-rc19.yml']
+  workflow_dispatch:
+
+permissions: {}
+concurrency: framelog-rc19
+env:
+  SOURCE: bfe4a7212b5e790460f1b5c73f2cf9944c28824d
+  TAG: v0.2.0-rc19
+  ZIP_NAME: FrameLog-0.2.0-rc19-Windows-x64.zip
+
+jobs:
+  build:
+    if: github.repository == 'A-Singleman/framelog' && github.ref == 'refs/heads/main'
+    runs-on: windows-2022
+    permissions:
+      contents: read
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SOURCE }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - name: Run the full source checks and build the portable app
+        shell: cmd
+        run: |
+          python -m venv .framelog-env || exit /b 1
+          call Build.cmd dist\rc19
+          exit /b %errorlevel%
+      - name: Include attribution and verify extracted files
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $app = 'dist/rc19/FrameLog'
+          New-Item -Type Directory -Path public, "$app/licenses" | Out-Null
+          Copy-Item LICENSE, NOTICE, README.md $app
+          Copy-Item "$env:pythonLocation/LICENSE.txt" "$app/licenses/Python.txt"
+          $lib = '.framelog-env/Lib/site-packages'
+          foreach ($pkg in 'PySide6_Essentials','shiboken6','numpy','pyinstaller') {
+            $dir = Get-ChildItem $lib -Directory -Filter "$pkg-*.dist-info" | Select-Object -First 1
+            if (!$dir) { throw "Missing package $pkg" }
+            $dest = "$app/licenses/$pkg"
+            New-Item -Type Directory -Path $dest | Out-Null
+            Get-ChildItem $dir.FullName -Recurse -File | Where-Object Name -Match 'LICENSE|COPYING|NOTICE|METADATA|GPL' | ForEach-Object { Copy-Item $_.FullName $dest }
+            if (Test-Path "$lib/$pkg/licenses") { Copy-Item "$lib/$pkg/licenses" $dest -Recurse }
+          }
+          foreach ($name in 'lgpl-3.0','gpl-3.0') {
+            Invoke-WebRequest "https://www.gnu.org/licenses/$name.txt" -OutFile "$app/licenses/$name.txt"
+          }
+          @'
+          FrameLog uses dynamically loaded Qt, PySide6 Essentials and Shiboken6 6.8.3 under LGPLv3.
+          Those libraries can be replaced with compatible modified versions. Reverse engineering
+          for debugging changes to these libraries is permitted. See the enclosed licenses.
+          Corresponding Qt and Qt for Python sources, including build instructions:
+          https://download.qt.io/archive/qt/6.8/6.8.3/submodules/
+          https://download.qt.io/official_releases/QtForPython/pyside6/PySide6-6.8.3-src/
+          https://code.qt.io/cgit/pyside/pyside-setup.git/tag/?h=v6.8.3
+          Other bundled components retain their own licenses. See NOTICE and licenses/.
+          '@ | Set-Content "$app/THIRD-PARTY.txt" -Encoding utf8
+          $zip = "public/$env:ZIP_NAME"
+          [IO.Compression.ZipFile]::CreateFromDirectory((Resolve-Path $app).Path, (Join-Path $PWD $zip), 'Optimal', $true)
+          Expand-Archive $zip verify
+          $files = Get-ChildItem $app -Recurse -File
+          foreach ($file in $files) {
+            $path = [IO.Path]::GetRelativePath((Resolve-Path $app).Path, $file.FullName)
+            if ($path -match '\.(sqlite3?|db|pem|key|pfx|log)$') { throw "Unexpected data file $path" }
+            if ((Get-FileHash $file.FullName).Hash -ne (Get-FileHash "verify/FrameLog/$path").Hash) { throw $path }
+          }
+          Write-Host "Verified $($files.Count) files"
+      - name: Exercise the extracted EXE with synthetic data
+        shell: pwsh
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          $p = Start-Process ./verify/FrameLog/FrameLog.exe -ArgumentList '--self-check','smoke','--ui','en' -PassThru -Wait
+          Get-Content smoke/acceptance.log -Tail 25
+          if ($p.ExitCode -ne 0) { throw 'Self-check failed' }
+          Copy-Item smoke/FrameLog-QA.pdf public/FrameLog-Sample.pdf
+          Copy-Item verify/FrameLog/QUICKSTART.md public/
+          Get-ChildItem public -File | Sort-Object Name | ForEach-Object {
+            (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower() + '  ' + $_.Name
+          } | Set-Content SHA256SUMS.txt -Encoding ascii
+          Copy-Item SHA256SUMS.txt public/
+          Get-Content SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rc19-public
+          path: public/
+          if-no-files-found: error
+          retention-days: 7
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: rc19-public
+          path: public
+      - name: Check files and publish the RC once
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd public
+          sha256sum --check SHA256SUMS.txt
+          unzip -tq "$ZIP_NAME"
+          test -s FrameLog-Sample.pdf
+          cat > ../notes.md <<'EOF'
+          **Windows x64 · English / 简体中文 · Release candidate · Unsigned**
+
+          FrameLog keeps screenshots, annotations and retests together for manual QA. RC19 adds linked client orders, per-round supporting evidence and a file review before export.
+
+          Download **FrameLog-0.2.0-rc19-Windows-x64.zip**, extract the whole folder and open **FrameLog.exe**. Keep the _internal folder beside it. Python is bundled. Android capture requires a separate ADB installation and an authorized device. The PDF uses synthetic data.
+
+          **Windows 免安装预发布版**。请下载文件名含 Windows-x64 的 ZIP，完整解压后打开 FrameLog.exe，保留同目录下的 _internal 文件夹。无需另装 Python。点地球图标切换中文。示例 PDF 使用模拟数据。
+
+          Back up workspaces before testing. Local originals are unencrypted. Review all redactions before sharing.
+          试用前请备份工作区。原图在本地未加密保存，交付前请逐张检查遮挡效果。
+
+          [Quick start / 快速入门](https://github.com/A-Singleman/framelog/blob/v0.2.0-rc19/QUICKSTART.md) · [Third-party notices](https://github.com/A-Singleman/framelog/blob/v0.2.0-rc19/NOTICE)
+          EOF
+          gh release create "$TAG" -R "$GITHUB_REPOSITORY" --target "$SOURCE" --prerelease --latest=false \
+            --title "FrameLog 0.2.0 RC19 — Windows x64" --notes-file ../notes.md \
+            "$ZIP_NAME" FrameLog-Sample.pdf QUICKSTART.md SHA256SUMS.txt
